@@ -1,4 +1,4 @@
-# Simulador de voo — Fase 1
+# Super Mini Flight - Simulador de voo
 Primeira etapa do projeto de Computação Gráfica, em C++ com OpenGL de compatibilidade, GLFW e GLU, no estilo dos exemplos da professora.
 
 ## 1 - Requisitos
