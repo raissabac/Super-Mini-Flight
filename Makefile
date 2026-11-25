@@ -9,17 +9,16 @@ else
   EXT =
 endif
 
-TARGETS = fase1$(EXT) fase2$(EXT)
+SRCS = src/main.cpp src/Aviao.cpp src/Camera.cpp src/Planeta.cpp src/Cenario.cpp src/Simulador.cpp
+HDRS = src/Vec3.hpp src/Aviao.hpp src/Camera.hpp src/Planeta.hpp src/Cenario.hpp src/Simulador.hpp
+TARGET = simulador$(EXT)
 
-all: $(TARGETS)
+all: $(TARGET)
 
-fase1$(EXT): fase1.cpp
-	$(CXX) $(CXXFLAGS) $< -o $@ $(LDFLAGS)
-
-fase2$(EXT): fase2.cpp
-	$(CXX) $(CXXFLAGS) $< -o $@ $(LDFLAGS)
+$(TARGET): $(SRCS) $(HDRS)
+	$(CXX) $(CXXFLAGS) -Isrc $(SRCS) -o $@ $(LDFLAGS)
 
 clean:
-	rm -f $(TARGETS)
+	rm -f $(TARGET)
 
 .PHONY: all clean

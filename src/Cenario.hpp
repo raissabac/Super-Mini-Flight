@@ -1,0 +1,43 @@
+#pragma once
+
+#include <GL/glu.h>
+#include <vector>
+
+#include "Aviao.hpp"
+#include "Vec3.hpp"
+
+struct Nuvem {
+    double latitudeGraus;
+    double longitudeGraus;
+    double escala;
+};
+
+class Cenario {
+public:
+    Cenario(double raioPlaneta, const Vec3& posSol);
+    ~Cenario();
+
+    Cenario(const Cenario&) = delete;
+    Cenario& operator=(const Cenario&) = delete;
+
+    bool iniciar();
+    void atualizarCeu(const Aviao& aviao) const;
+    void aplicarLuzSol() const;
+    void desenharNuvens() const;
+    void desenharAstros() const;
+
+    double getRaioCena() const { return raioCena; }
+    double getRaioSol() const { return raioSol; }
+
+private:
+    void desenharNuvem(const Nuvem& nuvem) const;
+
+    double raioPlaneta;
+    Vec3 posicaoSol;
+    double raioSol;
+    Vec3 posicaoLua;
+    double raioLua;
+    double raioCena;
+    std::vector<Nuvem> nuvens;
+    GLUquadric* quadrica;
+};
