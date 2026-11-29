@@ -1,11 +1,22 @@
 #include "Cenario.hpp"
+#include "Textura.hpp"
 
 #include <GL/gl.h>
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 
-Cenario::Cenario(double raioPlaneta, const Vec3& posSol)
+#ifndef GL_CLAMP_TO_EDGE
+#define GL_CLAMP_TO_EDGE 0x812F
+#endif
+
+namespace {
+constexpr double PROPORCAO_MARGEM_NUVENS = 0.01;
+}
+
+Cenario::Cenario(double raioPlaneta, const Vec3& posSol, double alturaMaxima)
     : raioPlaneta(raioPlaneta),
+      alturaMaxima(alturaMaxima),
       posicaoSol(posSol),
       raioSol(0.20 * raioPlaneta),
       posicaoLua(-posSol),
@@ -18,7 +29,8 @@ Cenario::Cenario(double raioPlaneta, const Vec3& posSol)
           {-15.0, 150.0, 0.035 },
           {-45.0, -70.0, 0.050 }
       }),
-      quadrica(nullptr) {}
+      quadrica(nullptr),
+      texSol(0) {}
 
 Cenario::~Cenario() {
     if (quadrica) {
@@ -32,6 +44,17 @@ bool Cenario::iniciar() {
 
     gluQuadricNormals(quadrica, GLU_SMOOTH);
     gluQuadricOrientation(quadrica, GLU_OUTSIDE);
+    gluQuadricTexture(quadrica, GL_TRUE);
+
+    ImagemPPM imagem;
+    if (carregarPPM("assets/sol_cor.ppm", imagem)) {
+        texSol = criarTexturaOpenGL(imagem, GL_REPEAT, GL_CLAMP_TO_EDGE);
+        if (texSol == 0) {
+            std::cerr << "Aviso: nao foi possivel criar a textura do Sol; usando cor amarela.\n";
+        }
+    } else {
+        std::cerr << "Aviso: Sol sem textura; usando cor amarela.\n";
+    }
     return true;
 }
 
@@ -84,9 +107,10 @@ void Cenario::desenharNuvem(const Nuvem& nuvem) const {
     );
     const Vec3 tangente(-std::sin(longitude), 0.0, std::cos(longitude));
 
-    const double altitudeNuvem = 0.08 * raioPlaneta;
-    const Vec3 centro = normal * (raioPlaneta + altitudeNuvem);
     const double raioBase = nuvem.escala * raioPlaneta;
+    const double margemNuvens = PROPORCAO_MARGEM_NUVENS * raioPlaneta;
+    const double altitudeNuvem = alturaMaxima + raioBase + margemNuvens;
+    const Vec3 centro = normal * (raioPlaneta + altitudeNuvem);
 
     const Vec3 esquerda = centro - tangente * raioBase;
     const Vec3 direita  = centro + tangente * raioBase;
@@ -123,8 +147,19 @@ void Cenario::desenharAstros() const {
     // Sol
     glPushMatrix();
         glTranslated(posicaoSol.x, posicaoSol.y, posicaoSol.z);
-        glColor3f(1.0f, 0.9f, 0.08f);
+        if (texSol != 0) {
+            glColor3f(1.0f, 1.0f, 1.0f);
+            glEnable(GL_TEXTURE_2D);
+            glBindTexture(GL_TEXTURE_2D, texSol);
+            glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
+        } else {
+            glColor3f(1.0f, 0.9f, 0.08f);
+        }
         gluSphere(quadrica, raioSol, 24, 16);
+        if (texSol != 0) {
+            glBindTexture(GL_TEXTURE_2D, 0);
+            glDisable(GL_TEXTURE_2D);
+        }
     glPopMatrix();
 
     // Lua

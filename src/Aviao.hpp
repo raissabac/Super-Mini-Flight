@@ -2,6 +2,8 @@
 
 #include "Vec3.hpp"
 
+class Planeta;
+
 enum class EstadoVoo {
     NoSolo,
     Decolando,
@@ -18,7 +20,7 @@ public:
     void acelerar(double dt);
     void desacelerar(double dt);
     void girar(double direcao, double dt); // direcao > 0: esquerda | < 0: direita
-    void atualizar(double dt);
+    void atualizar(double dt, const Planeta& planeta);
 
     const Vec3& getPosicao() const { return posicao; }
     const Vec3& getUp() const { return up; }
@@ -28,7 +30,8 @@ public:
     double getVelocidadeAtual() const { return velocidadeAtual; }
 
 private:
-    void moverSobrePlaneta(double dt);
+    void atualizarPosicao(const Planeta& planeta);
+    void moverSobrePlaneta(double dt, const Planeta& planeta);
 
     EstadoVoo estado;
     Vec3 posicao;

@@ -1,4 +1,5 @@
 #include "Aviao.hpp"
+#include "Planeta.hpp"
 
 #include <algorithm>
 #include <iostream>
@@ -63,23 +64,34 @@ void Aviao::girar(double direcao, double dt) {
     front = front.rotacionarEmTorno(up, angulo);
 }
 
-void Aviao::moverSobrePlaneta(double dt) {
+void Aviao::atualizarPosicao(const Planeta& planeta) {
+    const double alturaTerreno = planeta.getAlturaTerreno(up);
+    const double distanciaCentro = raioPlaneta + alturaTerreno + alturaAtual;
+    posicao = up * distanciaCentro;
+}
+
+void Aviao::moverSobrePlaneta(double dt, const Planeta& planeta) {
+    atualizarPosicao(planeta);
     if (velocidadeAtual <= 0.0) return;
 
     const Vec3 temp = posicao + front * (velocidadeAtual * dt);
     if (temp.comprimento() <= 0.000001) return;
 
     const Vec3 novoUp = temp.normalizado();
-    const double distanciaCentro = raioPlaneta + alturaAtual;
-    posicao = novoUp * distanciaCentro;
 
     // Re-ortogonaliza front em relacao ao novoUp (Gram-Schmidt)
     const double componenteRadial = front.produtoEscalar(novoUp);
     front = (front - novoUp * componenteRadial).normalizado();
     up = novoUp;
+    atualizarPosicao(planeta);
 }
 
-void Aviao::atualizar(double dt) {
+void Aviao::atualizar(double dt, const Planeta& planeta) {
+    if (estado == EstadoVoo::NoSolo) {
+        atualizarPosicao(planeta);
+        return;
+    }
+
     if (estado == EstadoVoo::Decolando) {
         alturaAtual += velocidadeVertical * dt;
         if (alturaAtual >= alturaVoo) {
@@ -91,9 +103,9 @@ void Aviao::atualizar(double dt) {
             std::cout << "\n-- Velocidade Inicial --------------------- " << velocidadeAtual << '\n';
             std::cout << "\n-- Estado --------------------------------- Decolando -> Voando\n";
         }
-        posicao = up * (raioPlaneta + alturaAtual);
+        atualizarPosicao(planeta);
     } else if (estado == EstadoVoo::Voando) {
-        moverSobrePlaneta(dt);
+        moverSobrePlaneta(dt, planeta);
     } else if (estado == EstadoVoo::Aterrissando) {
         alturaAtual -= velocidadeVertical * dt;
         velocidadeAtual = std::max(0.0, velocidadeAtual - aceleracao * dt);
@@ -102,14 +114,13 @@ void Aviao::atualizar(double dt) {
             alturaAtual = 0.0;
             velocidadeAtual = 0.0;
             estado = EstadoVoo::NoSolo;
-            posicao = up * raioPlaneta;
+            atualizarPosicao(planeta);
 
             std::cout << "\n-- Estado --------------------------------- Aterrissando -> NoSolo\n";
             std::cout << "\n-- ---------------------------------------- Aviao Parado no Solo\n";
             return;
         }
 
-        posicao = up * (raioPlaneta + alturaAtual);
-        moverSobrePlaneta(dt);
+        moverSobrePlaneta(dt, planeta);
     }
 }

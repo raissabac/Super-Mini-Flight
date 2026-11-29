@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera imagens PPM simples para testar textura e relevo do planeta."""
+"""Gera PPMs de teste para o planeta, relevo e Sol."""
 
 import colorsys
 import math
@@ -89,9 +89,44 @@ def gerar_mapa_relevo():
     salvar_ppm(PASTA_ASSETS / "planeta_relevo.ppm", LARGURA, ALTURA, pixels)
 
 
+def gerar_textura_sol():
+    pixels = bytearray(LARGURA * ALTURA * 3)
+
+    for y in range(ALTURA):
+        latitude = math.pi * y / (ALTURA - 1)
+        for x in range(LARGURA - 1):
+            longitude = 2.0 * math.pi * x / (LARGURA - 1)
+
+            # Harmônicos inteiros em longitude criam granulação periódica sem emenda.
+            granulado = (
+                0.50 * math.sin(37.0 * longitude + 19.0 * latitude)
+                + 0.30 * math.sin(83.0 * longitude - 31.0 * latitude)
+                + 0.20 * math.sin(149.0 * longitude + 53.0 * latitude)
+            )
+            matiz = 0.075 + 0.035 * (0.5 + 0.5 * math.sin(5.0 * longitude + 3.0 * latitude))
+            matiz += 0.012 * granulado
+            saturacao = 0.76 + 0.15 * (0.5 + 0.5 * math.sin(11.0 * longitude - 7.0 * latitude))
+            brilho = 0.72 + 0.20 * (0.5 + 0.5 * math.sin(23.0 * longitude + 17.0 * latitude))
+            brilho = min(1.0, max(0.55, brilho + 0.08 * granulado))
+            rgb = tuple(
+                round(canal * 255)
+                for canal in colorsys.hsv_to_rgb(matiz, saturacao, brilho)
+            )
+            inicio = (y * LARGURA + x) * 3
+            pixels[inicio:inicio + 3] = bytes(rgb)
+
+        inicio = (y * LARGURA) * 3
+        final = inicio + (LARGURA - 1) * 3
+        pixels[final:final + 3] = pixels[inicio:inicio + 3]
+
+    salvar_ppm(PASTA_ASSETS / "sol_cor.ppm", LARGURA, ALTURA, pixels)
+
+
 if __name__ == "__main__":
     PASTA_ASSETS.mkdir(parents=True, exist_ok=True)
     gerar_textura_cor()
     gerar_mapa_relevo()
+    gerar_textura_sol()
     print(f"Textura de cor criada em: {PASTA_ASSETS / 'planeta_cor.ppm'}")
     print(f"Mapa de relevo criado em: {PASTA_ASSETS / 'planeta_relevo.ppm'}")
+    print(f"Textura do Sol criada em: {PASTA_ASSETS / 'sol_cor.ppm'}")

@@ -8,7 +8,7 @@ Simulador::Simulador(double raioPlaneta, const Vec3& posSol)
     : janela(nullptr),
       glfwIniciado(false),
       planeta(raioPlaneta),
-      cenario(raioPlaneta, posSol),
+      cenario(raioPlaneta, posSol, planeta.getAlturaMaxima()),
       aviao(raioPlaneta),
       camera(),
       modoMalha(false) {}
@@ -58,7 +58,7 @@ bool Simulador::iniciar() {
     glEnable(GL_COLOR_MATERIAL);
     glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
 
-    const GLfloat luzAmbiente[] = {0.12f, 0.12f, 0.12f, 1.0f};
+    const GLfloat luzAmbiente[] = {0.18f, 0.18f, 0.18f, 1.0f};
     const GLfloat luzDifusa[]   = {1.0f, 0.97f, 0.85f, 1.0f};
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, luzAmbiente);
     glLightfv(GL_LIGHT0, GL_DIFFUSE, luzDifusa);
@@ -85,7 +85,7 @@ void Simulador::executar() {
         deltaTempo = std::min(deltaTempo, 0.1);
 
         processarEntrada(deltaTempo);
-        aviao.atualizar(deltaTempo);
+        aviao.atualizar(deltaTempo, planeta);
         renderizar();
         glfwSwapBuffers(janela);
     }

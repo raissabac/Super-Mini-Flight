@@ -21,7 +21,7 @@ struct Nuvem {
 
 class Cenario {
 public:
-    Cenario(double raioPlaneta, const Vec3& posSol);
+    Cenario(double raioPlaneta, const Vec3& posSol, double alturaMaxima);
     ~Cenario();
 
     Cenario(const Cenario&) = delete;
@@ -40,6 +40,7 @@ private:
     void desenharNuvem(const Nuvem& nuvem) const;
 
     double raioPlaneta;
+    double alturaMaxima;
     Vec3 posicaoSol;
     double raioSol;
     Vec3 posicaoLua;
@@ -47,4 +48,5 @@ private:
     double raioCena;
     std::vector<Nuvem> nuvens;
     GLUquadric* quadrica;
+    GLuint texSol;
 };
