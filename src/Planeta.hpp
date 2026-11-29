@@ -4,6 +4,7 @@
 
 #include <vector>
 
+#include "MapaAltura.hpp"
 #include "Vec3.hpp"
 
 class Planeta {
@@ -17,6 +18,7 @@ public:
     void desenhar() const;
 
     double getRaio() const { return raio; }
+    double getAlturaMaxima() const { return escalaRelevo; }
     // Pronto para a Fase 3 (heightmap/bumpmap)
     double getAlturaTerreno(const Vec3& direcao) const;
 
@@ -31,8 +33,11 @@ private:
     void gerarMalha();
 
     double raio;
+    MapaAltura mapaAltura;
+    double escalaRelevo;
     std::vector<GLfloat> vertices;
     std::vector<GLfloat> normais;
     std::vector<GLfloat> coordenadasTextura;
     std::vector<GLuint> indices;
+    GLuint texCor;
 };

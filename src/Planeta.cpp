@@ -1,20 +1,43 @@
 #include "Planeta.hpp"
+#include "Textura.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <new>
 
+#ifndef GL_CLAMP_TO_EDGE
+#define GL_CLAMP_TO_EDGE 0x812F
+#endif
+
 namespace {
 constexpr double PI = 3.14159265358979323846;
-constexpr double PASSO_DIFERENCA = 0.00001;
+constexpr double PROPORCAO_ESCALA_RELEVO = 0.06;
 constexpr double LIMIAR_POLO = 1e-12;
 }
 
 Planeta::Planeta(double raio)
-    : raio(raio) {}
+    : raio(raio),
+      escalaRelevo(PROPORCAO_ESCALA_RELEVO * raio),
+      texCor(0) {}
 
 bool Planeta::iniciar() {
+    if (texCor == 0) {
+        ImagemPPM imagem;
+        if (carregarPPM("assets/planeta_cor.ppm", imagem)) {
+            texCor = criarTexturaOpenGL(imagem, GL_REPEAT, GL_CLAMP_TO_EDGE);
+            if (texCor == 0) {
+                std::cerr << "Aviso: nao foi possivel criar a textura do planeta; usando cor solida.\n";
+            }
+        } else {
+            std::cerr << "Aviso: planeta sem textura de cor; usando azul solido.\n";
+        }
+    }
+
+    if (!mapaAltura.carregar("assets/planeta_relevo.ppm")) {
+        std::cerr << "Aviso: mapa de altura indisponivel; usando planeta liso.\n";
+    }
+
     try {
         gerarMalha();
     } catch (const std::bad_alloc&) {
@@ -29,10 +52,9 @@ bool Planeta::iniciar() {
 }
 
 double Planeta::alturaEm(double longitude, double latitude) const {
-    (void)longitude;
-    (void)latitude;
-    // O valor será substituído pelo relevo do mapa de altura no próximo passo.
-    return 0.0;
+    const double u = longitude / (2.0 * PI);
+    const double v = 0.5 - latitude / PI;
+    return escalaRelevo * mapaAltura.amostrar(u, v);
 }
 
 Vec3 Planeta::direcaoEm(double longitude, double latitude) const {
@@ -58,14 +80,17 @@ Vec3 Planeta::normalEm(double longitude, double latitude) const {
         return {0.0, latitude > 0.0 ? 1.0 : -1.0, 0.0};
     }
 
+    // Metade do espacamento angular da malha: duas amostras cobrem uma celula.
+    const double passoLatitude = PI / (2.0 * pilhas);
+    const double passoLongitude = PI / fatias;
     const Vec3 derivadaLatitude =
-        (pontoNaSuperficie(longitude, latitude + PASSO_DIFERENCA) -
-         pontoNaSuperficie(longitude, latitude - PASSO_DIFERENCA)) /
-        (2.0 * PASSO_DIFERENCA);
+        (pontoNaSuperficie(longitude, latitude + passoLatitude) -
+         pontoNaSuperficie(longitude, latitude - passoLatitude)) /
+        (2.0 * passoLatitude);
     const Vec3 derivadaLongitude =
-        (pontoNaSuperficie(longitude + PASSO_DIFERENCA, latitude) -
-         pontoNaSuperficie(longitude - PASSO_DIFERENCA, latitude)) /
-        (2.0 * PASSO_DIFERENCA);
+        (pontoNaSuperficie(longitude + passoLongitude, latitude) -
+         pontoNaSuperficie(longitude - passoLongitude, latitude)) /
+        (2.0 * passoLongitude);
 
     Vec3 normal = derivadaLatitude.produtoVetorial(derivadaLongitude);
     const double comprimentoNormal = normal.comprimento();
@@ -139,23 +164,35 @@ void Planeta::gerarMalha() {
 void Planeta::desenhar() const {
     if (indices.empty()) return;
 
-    glColor3f(0.12f, 0.42f, 0.95f);
+    const bool usarTextura = texCor != 0;
+    if (usarTextura) {
+        glColor3f(1.0f, 1.0f, 1.0f);
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, texCor);
+        glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+        glTexCoordPointer(2, GL_FLOAT, 0, coordenadasTextura.data());
+    } else {
+        glColor3f(0.12f, 0.42f, 0.95f);
+    }
 
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_NORMAL_ARRAY);
-    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
 
     glVertexPointer(3, GL_FLOAT, 0, vertices.data());
     glNormalPointer(GL_FLOAT, 0, normais.data());
-    glTexCoordPointer(2, GL_FLOAT, 0, coordenadasTextura.data());
     glDrawElements(GL_TRIANGLES,
                    static_cast<GLsizei>(indices.size()),
                    GL_UNSIGNED_INT,
                    indices.data());
 
-    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
     glDisableClientState(GL_NORMAL_ARRAY);
     glDisableClientState(GL_VERTEX_ARRAY);
+    if (usarTextura) {
+        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glDisable(GL_TEXTURE_2D);
+    }
 }
 
 double Planeta::getAlturaTerreno(const Vec3& direcao) const {
