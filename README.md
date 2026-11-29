@@ -12,14 +12,22 @@ O simulador coloca o usuário na perspectiva em primeira pessoa de um avião cap
 Super-Mini-Flight/
 ├── Makefile             # Automação da compilação (Linux e Windows/MSYS2)
 ├── README.md            # Orientações de instalação, compilação e uso
-└── src/
-    ├── main.cpp         # Leitura e validação das entradas e inicialização do simulador
-    ├── Vec3.hpp         # Operações vetoriais 3D (norma, escalar, vetorial e rotação de Rodrigues)
-    ├── Aviao.hpp/.cpp   # Máquina de estados de voo, movimento sobre a esfera e controles de voo
-    ├── Camera.hpp/.cpp  # Projeção em perspectiva e câmera em 1ª pessoa (visão do piloto)
-    ├── Planeta.hpp/.cpp # Geometria do planeta na origem (preparado para heightmap na Fase 3)
-    ├── Cenario.hpp/.cpp # Sol, iluminação (GL_LIGHT0), Lua, nuvens e transição dia/noite do céu
-    └── Simulador.hpp/.cpp # Janela GLFW, callbacks, loop baseado em tempo e renderização
+├── assets/
+│   ├── planeta_cor.ppm
+│   ├── planeta_relevo.ppm
+│   └── sol_cor.ppm
+├── src/
+│   ├── main.cpp             # Entradas, validação e início do programa
+│   ├── Vec3.hpp             # Operações com vetores 3D
+│   ├── Aviao.hpp/.cpp       # Estados e movimento do avião sobre o terreno
+│   ├── Camera.hpp/.cpp      # Projeção e visão em primeira pessoa
+│   ├── Planeta.hpp/.cpp     # Malha, textura de cor e amostragem do relevo
+│   ├── MapaAltura.hpp/.cpp  # Leitura CPU e amostragem bilinear do heightmap
+│   ├── Textura.hpp/.cpp     # Leitura PPM e criação de texturas OpenGL
+│   ├── Cenario.hpp/.cpp     # Sol, luz, Lua, nuvens e cor dinâmica do céu
+│   └── Simulador.hpp/.cpp   # Janela GLFW, controles e renderização
+└── tools/
+    └── gerar_texturas_teste.py
 ```
 
 ---
@@ -93,11 +101,11 @@ Abra o terminal na pasta raiz do projeto (onde está o `Makefile`).
 
 - **Linux:**
   ```bash
-  g++ -std=c++17 -Wall -Wextra -Isrc src/main.cpp src/Aviao.cpp src/Camera.cpp src/Planeta.cpp src/Cenario.cpp src/Simulador.cpp -o simulador -lglfw -lGLU -lGL
+  g++ -std=c++17 -Wall -Wextra -Isrc src/main.cpp src/Aviao.cpp src/Camera.cpp src/Planeta.cpp src/MapaAltura.cpp src/Cenario.cpp src/Textura.cpp src/Simulador.cpp -o simulador -lglfw -lGLU -lGL
   ```
 - **Windows (MSYS2 UCRT64):**
   ```bash
-  g++ -std=c++17 -Wall -Wextra -Isrc src/main.cpp src/Aviao.cpp src/Camera.cpp src/Planeta.cpp src/Cenario.cpp src/Simulador.cpp -o simulador.exe -lglfw3 -lglu32 -lopengl32 -lgdi32
+  g++ -std=c++17 -Wall -Wextra -Isrc src/main.cpp src/Aviao.cpp src/Camera.cpp src/Planeta.cpp src/MapaAltura.cpp src/Cenario.cpp src/Textura.cpp src/Simulador.cpp -o simulador.exe -lglfw3 -lglu32 -lopengl32 -lgdi32
   ```
 
 ---
@@ -132,19 +140,40 @@ Ao iniciar `./simulador`, informe no terminal o **raio do planeta** (valor posit
 
 ---
 
+## 7. Texturas e mapa de relevo
+
+Os três arquivos atuais são imagens PPM P6 RGB de 8 bits, com 1024×512 pixels:
+
+- `assets/planeta_cor.ppm`: cor do planeta, mapeada em longitude e latitude.
+- `assets/planeta_relevo.ppm`: canal vermelho usado como altura; o valor normalizado desloca cada vértice radialmente. O mapa é lido e amostrado na CPU.
+- `assets/sol_cor.ppm`: imagem de cor do Sol.
+
+O carregador aceita P6 e P3, mas rejeita `maxval` acima de 255. Para substituir uma imagem, mantenha o nome do arquivo correspondente e use uma imagem equiretangular 2:1 em PPM P6 de 8 bits. Exemplo com ImageMagick:
+
+```bash
+magick entrada.jpg -resize 2048x1024! -depth 8 ppm:assets/planeta_cor.ppm
+```
+
+Repita o comando com o nome desejado (`planeta_relevo.ppm` ou `sol_cor.ppm`). Para planeta e relevo, recomenda-se até 2048×1024 para cor e aproximadamente 1024×512 para relevo. Texturas maiores que `GL_MAX_TEXTURE_SIZE` da placa são recusadas com aviso. Se uma imagem estiver ausente, inválida ou grande demais, o simulador continua: planeta azul sem textura de cor, planeta liso sem heightmap ou Sol amarelo sem textura.
+
+O script `python tools/gerar_texturas_teste.py` recria os três assets de teste; ele usa apenas a biblioteca padrão do Python e sobrescreve os arquivos dentro de `assets/`.
+
 ## 6. Resumo da Implementação
 
-- **Planeta e iluminação (`Planeta` / `Cenario`):**
-  - O planeta é uma esfera azul centrada em `(0, 0, 0)` com o raio informado na entrada.
-  - O Sol é uma esfera amarela com raio igual a `20%` do raio do planeta, na mesma posição da fonte de luz `GL_LIGHT0`.
-  - A Lua (raio `15%` do planeta) é posicionada no lado oposto ao Sol (`-posicaoSol`), e 5 nuvens em coordenadas esféricas (altitude `0.08 * R`) auxiliam na percepção de movimento e altura.
-  - A cor de fundo do céu transita dinamicamente entre dia e noite conforme o produto escalar entre o vetor `up` do avião e a direção do Sol.
+- **Planeta e cenário (`Planeta` / `Cenario`):**
+  - O planeta fica na origem e usa uma malha própria de latitude/longitude, com textura de cor e relevo radial consultado pelo `MapaAltura`. Sem os arquivos, usa cor azul ou superfície lisa como fallback.
+  - O Sol fica nas coordenadas informadas, tem raio `0,20 * R` e coincide com a posição da fonte `GL_LIGHT0`; sua textura é desenhada sem iluminação.
+  - A Lua tem raio `0,15 * R` e fica no lado oposto ao Sol. Há cinco aglomerados de nuvens posicionados acima da altura máxima do relevo, com margem e raio das esferas considerados.
+  - O céu transita entre dia e noite com base no produto escalar entre `up` do avião e a direção do Sol. A iluminação ambiente global é `0,18`.
 - **Voo sobre o planeta (`Aviao` / `Vec3`):**
-  - Máquina de 4 estados: `NoSolo` → `Decolando` → `Voando` → `Aterrissando` → `NoSolo`.
-  - Todas as velocidades e altitudes são proporcionais ao raio do planeta (`alturaVoo = 0.20 * R`).
-  - O deslocamento mantém o avião sobre a curvatura esférica projetando a nova posição na direção radial (`R + alturaAtual`) e re-ortogonalizando o vetor `front` (Gram-Schmidt).
-  - As curvas aplicam a **Fórmula de Rotação de Rodrigues** em torno do vetor `up` local.
+  - Máquina de quatro estados: `NoSolo` → `Decolando` → `Voando` → `Aterrissando` → `NoSolo`.
+  - A altura de cruzeiro é `0,20 * R`; as velocidades e a aceleração também são proporcionais ao raio do planeta.
+  - A posição acompanha a curvatura e o terreno pela fórmula `up * (R + alturaDoTerreno + alturaAtual)`. Durante o movimento, `front` é re-ortogonalizado com Gram-Schmidt.
+  - As curvas usam a **Fórmula de Rotação de Rodrigues** em torno do vetor `up` local.
 - **Câmera e loop principal (`Camera` / `Simulador`):**
-  - Câmera em primeira pessoa (`gluLookAt`) posicionada acima do avião e inclinada para baixo em relação à direção `front`, mantendo o horizonte alinhado ao vetor `up` local.
-  - Loop principal baseado em `deltaTempo` (com teto de `0.1s` para evitar saltos ao arrastar a janela) e integração dos callbacks do GLFW com POO via `glfwSetWindowUserPointer`.
-  - Utiliza OpenGL de compatibilidade (2.1) com `gluSphere`, sem dependências externas além de GLFW, OpenGL e GLU.
+  - A câmera em primeira pessoa usa `gluLookAt`, fica ligeiramente acima do avião e olha inclinada para baixo, mantendo o horizonte alinhado ao vetor `up`.
+  - O loop processa eventos, limita `deltaTempo` a `0,1 s`, atualiza o avião e desenha planeta, nuvens, Sol e Lua. Callbacks do GLFW acessam o simulador por `glfwSetWindowUserPointer`.
+  - O projeto usa OpenGL 2.1 no pipeline fixo, vertex arrays do cliente para a malha e GLU para as esferas do cenário; as dependências gráficas são GLFW, OpenGL e GLU.
+- **Entrada e recursos (`main` / `Textura` / `MapaAltura`):**
+  - O raio e a posição do Sol podem ser digitados no terminal ou passados como argumentos; valores inválidos são rejeitados com mensagem de uso.
+  - As imagens PPM alimentam as texturas do planeta e do Sol. O mapa de altura permanece na CPU, usa interpolação bilinear e fornece o relevo tanto à malha quanto ao piloto automático.

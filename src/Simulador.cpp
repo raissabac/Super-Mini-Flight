@@ -32,7 +32,7 @@ bool Simulador::iniciar() {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
 
-    janela = glfwCreateWindow(1000, 700, "Simulador de voo - Fase 2", nullptr, nullptr);
+    janela = glfwCreateWindow(1000, 700, "Simulador de voo - Fase 3", nullptr, nullptr);
     if (!janela) {
         std::cerr << "Nao foi possivel criar a janela OpenGL.\n";
         return false;

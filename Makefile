@@ -2,6 +2,7 @@ CXX = g++
 CXXFLAGS = -std=c++17 -Wall -Wextra
 
 ifeq ($(OS),Windows_NT)
+  SHELL = cmd.exe
   LDFLAGS = -lglfw3 -lglu32 -lopengl32 -lgdi32
   EXT = .exe
 else
@@ -18,7 +19,12 @@ all: $(TARGET)
 $(TARGET): $(SRCS) $(HDRS)
 	$(CXX) $(CXXFLAGS) -Isrc $(SRCS) -o $@ $(LDFLAGS)
 
+ifeq ($(OS),Windows_NT)
+clean:
+	if exist $(TARGET) del /Q $(TARGET)
+else
 clean:
 	rm -f $(TARGET)
+endif
 
 .PHONY: all clean
