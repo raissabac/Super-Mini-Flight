@@ -27,7 +27,8 @@ Super-Mini-Flight/
 │   ├── Cenario.hpp/.cpp     # Sol, luz, Lua, nuvens e cor dinâmica do céu
 │   └── Simulador.hpp/.cpp   # Janela GLFW, controles e renderização
 └── tools/
-    └── gerar_texturas_teste.py
+    ├── gerar_assets_planeta.py
+    └── gerar_assets_teste.py
 ```
 
 ---
@@ -140,7 +141,7 @@ Ao iniciar `./simulador`, informe no terminal o **raio do planeta** (valor posit
 
 ---
 
-## 7. Texturas e mapa de relevo
+## 6. Texturas e mapa de relevo
 
 Os três arquivos atuais são imagens PPM P6 RGB de 8 bits, com 1024×512 pixels:
 
@@ -156,9 +157,9 @@ magick entrada.jpg -resize 2048x1024! -depth 8 ppm:assets/planeta_cor.ppm
 
 Repita o comando com o nome desejado (`planeta_relevo.ppm` ou `sol_cor.ppm`). Para planeta e relevo, recomenda-se até 2048×1024 para cor e aproximadamente 1024×512 para relevo. Texturas maiores que `GL_MAX_TEXTURE_SIZE` da placa são recusadas com aviso. Se uma imagem estiver ausente, inválida ou grande demais, o simulador continua: planeta azul sem textura de cor, planeta liso sem heightmap ou Sol amarelo sem textura.
 
-O script `python tools/gerar_texturas_teste.py` recria os três assets de teste; ele usa apenas a biblioteca padrão do Python e sobrescreve os arquivos dentro de `assets/`.
+O script `python tools/gerar_assets_teste.py` recria os três assets de teste; ele usa apenas a biblioteca padrão do Python e sobrescreve os arquivos dentro de `assets/`.
 
-## 6. Resumo da Implementação
+## 7. Resumo da Implementação
 
 - **Planeta e cenário (`Planeta` / `Cenario`):**
   - O planeta fica na origem e usa uma malha própria de latitude/longitude, com textura de cor e relevo radial consultado pelo `MapaAltura`. Sem os arquivos, usa cor azul ou superfície lisa como fallback.
