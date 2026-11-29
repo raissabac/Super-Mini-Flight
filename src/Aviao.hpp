@@ -28,6 +28,7 @@ public:
     EstadoVoo getEstado() const { return estado; }
     double getAlturaAtual() const { return alturaAtual; }
     double getVelocidadeAtual() const { return velocidadeAtual; }
+    double getFracaoVelocidade() const;
 
 private:
     void atualizarPosicao(const Planeta& planeta);

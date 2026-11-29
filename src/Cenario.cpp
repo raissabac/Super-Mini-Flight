@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <random>
 
 #ifndef GL_CLAMP_TO_EDGE
 #define GL_CLAMP_TO_EDGE 0x812F
@@ -12,6 +13,12 @@
 
 namespace {
 constexpr double PROPORCAO_MARGEM_NUVENS = 0.01;
+constexpr double DENSIDADE_NEVOA = 1.4; // Intensidade visual da nevoa em EXP2.
+constexpr unsigned int NUM_ESTRELAS = 800; // Quantidade fixa de pontos no ceu.
+constexpr unsigned int SEMENTE_ESTRELAS = 2028; // Mantem o mesmo ceu a cada execucao.
+constexpr double FATOR_RAIO_ESTRELAS = 10.0; // Menor que o plano distante (20 * raioCena).
+constexpr GLfloat TAMANHO_ESTRELA = 1.5f; // Tamanho dos pontos em pixels.
+constexpr double VELOCIDADE_DERIVA = 2.0; // Rotacao das nuvens em graus por segundo.
 }
 
 Cenario::Cenario(double raioPlaneta, const Vec3& posSol, double alturaMaxima)
@@ -27,8 +34,20 @@ Cenario::Cenario(double raioPlaneta, const Vec3& posSol, double alturaMaxima)
           { 55.0,  40.0, 0.045 },
           { 20.0,  90.0, 0.040 },
           {-15.0, 150.0, 0.035 },
-          {-45.0, -70.0, 0.050 }
+          {-45.0, -70.0, 0.050 },
+          { 35.0, -150.0, 0.040 },
+          { 10.0, -125.0, 0.045 },
+          {-30.0, -120.0, 0.040 },
+          { 65.0,  130.0, 0.030 },
+          {-65.0,   35.0, 0.035 },
+          {  0.0,   20.0, 0.040 },
+          { 25.0,  -80.0, 0.045 },
+          {-25.0,  100.0, 0.040 },
+          { 45.0,  170.0, 0.035 },
+          { -5.0,  -10.0, 0.050 }
       }),
+      verticesEstrelas(),
+      fatorDia(0.0),
       quadrica(nullptr),
       texSol(0) {}
 
@@ -46,6 +65,8 @@ bool Cenario::iniciar() {
     gluQuadricOrientation(quadrica, GLU_OUTSIDE);
     gluQuadricTexture(quadrica, GL_TRUE);
 
+    gerarEstrelas();
+
     ImagemPPM imagem;
     if (carregarPPM("assets/sol_cor.ppm", imagem)) {
         texSol = criarTexturaOpenGL(imagem, GL_REPEAT, GL_CLAMP_TO_EDGE);
@@ -58,30 +79,53 @@ bool Cenario::iniciar() {
     return true;
 }
 
+void Cenario::gerarEstrelas() {
+    constexpr double PI = 3.14159265358979323846;
+    const double raioEstrelas = FATOR_RAIO_ESTRELAS * raioCena;
+    std::mt19937 gerador(SEMENTE_ESTRELAS);
+    std::uniform_real_distribution<double> distribuicaoY(-1.0, 1.0);
+    std::uniform_real_distribution<double> distribuicaoLongitude(0.0, 2.0 * PI);
+
+    verticesEstrelas.clear();
+    verticesEstrelas.reserve(static_cast<std::size_t>(NUM_ESTRELAS) * 3);
+    for (unsigned int i = 0; i < NUM_ESTRELAS; ++i) {
+        const double y = distribuicaoY(gerador);
+        const double longitude = distribuicaoLongitude(gerador);
+        const double raioHorizontal = std::sqrt(std::max(0.0, 1.0 - y * y));
+
+        verticesEstrelas.push_back(static_cast<GLfloat>(
+            raioEstrelas * raioHorizontal * std::cos(longitude)));
+        verticesEstrelas.push_back(static_cast<GLfloat>(raioEstrelas * y));
+        verticesEstrelas.push_back(static_cast<GLfloat>(
+            raioEstrelas * raioHorizontal * std::sin(longitude)));
+    }
+}
+
 void Cenario::atualizarCeu(const Aviao& aviao) const {
     const Vec3 vetorSol = posicaoSol - aviao.getPosicao();
-    if (vetorSol.comprimento() <= 0.000001) {
-        glClearColor(0.01f, 0.01f, 0.04f, 1.0f);
-        return;
+    fatorDia = 0.0;
+    if (vetorSol.comprimento() > 0.000001) {
+        const Vec3 direcaoSol = vetorSol.normalizado();
+
+        // Nivel do Sol: positivo dia, negativo noite.
+        const double nivelSol = aviao.getUp().produtoEscalar(direcaoSol);
+        fatorDia = std::clamp((nivelSol + 0.15) / 0.30, 0.0, 1.0);
     }
-
-    const Vec3 direcaoSol = vetorSol.normalizado();
-
-    // Nivel do Sol: positivo dia, negativo noite
-    const double nivelSol = aviao.getUp().produtoEscalar(direcaoSol);
-    const double fatorDia = std::clamp((nivelSol + 0.15) / 0.30, 0.0, 1.0);
 
     const double noiteR = 0.005, noiteG = 0.008, noiteB = 0.035;
     const double diaR   = 0.12,  diaG   = 0.38,  diaB   = 0.75;
+    const GLfloat corCeu[4] = {
+        static_cast<GLfloat>(noiteR * (1.0 - fatorDia) + diaR * fatorDia),
+        static_cast<GLfloat>(noiteG * (1.0 - fatorDia) + diaG * fatorDia),
+        static_cast<GLfloat>(noiteB * (1.0 - fatorDia) + diaB * fatorDia),
+        1.0f
+    };
 
-    const double vermelho = noiteR * (1.0 - fatorDia) + diaR * fatorDia;
-    const double verde    = noiteG * (1.0 - fatorDia) + diaG * fatorDia;
-    const double azul     = noiteB * (1.0 - fatorDia) + diaB * fatorDia;
-
-    glClearColor(static_cast<GLfloat>(vermelho),
-                 static_cast<GLfloat>(verde),
-                 static_cast<GLfloat>(azul),
-                 1.0f);
+    glClearColor(corCeu[0], corCeu[1], corCeu[2], corCeu[3]);
+    glEnable(GL_FOG);
+    glFogi(GL_FOG_MODE, GL_EXP2);
+    glFogfv(GL_FOG_COLOR, corCeu);
+    glFogf(GL_FOG_DENSITY, static_cast<GLfloat>(DENSIDADE_NEVOA / raioPlaneta));
 }
 
 void Cenario::aplicarLuzSol() const {
@@ -135,14 +179,21 @@ void Cenario::desenharNuvem(const Nuvem& nuvem) const {
     glPopMatrix();
 }
 
-void Cenario::desenharNuvens() const {
+void Cenario::desenharNuvens(double tempo) const {
+    // Reduz o angulo modulo 360 para evitar perda de precisao em execucoes longas.
+    const double angulo = std::fmod(tempo * VELOCIDADE_DERIVA, 360.0);
+    glPushMatrix();
+    glRotated(angulo, 0.0, 1.0, 0.0);
     for (const Nuvem& nuvem : nuvens) {
         desenharNuvem(nuvem);
     }
+    glPopMatrix();
 }
 
 void Cenario::desenharAstros() const {
+    glPushAttrib(GL_ENABLE_BIT);
     glDisable(GL_LIGHTING);
+    glDisable(GL_FOG);
 
     // Sol
     glPushMatrix();
@@ -169,5 +220,25 @@ void Cenario::desenharAstros() const {
         gluSphere(quadrica, raioLua, 24, 16);
     glPopMatrix();
 
-    glEnable(GL_LIGHTING);
+    glPopAttrib();
+}
+
+void Cenario::desenharEstrelas() const {
+    if (fatorDia >= 0.99 || verticesEstrelas.empty()) return;
+
+    const GLfloat brilho = static_cast<GLfloat>(1.0 - fatorDia);
+    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_POINT_BIT);
+    glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+
+    glDisable(GL_LIGHTING);
+    glDisable(GL_FOG);
+    glPointSize(TAMANHO_ESTRELA);
+    glColor3f(brilho, brilho, brilho);
+
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glVertexPointer(3, GL_FLOAT, 0, verticesEstrelas.data());
+    glDrawArrays(GL_POINTS, 0, static_cast<GLsizei>(NUM_ESTRELAS));
+
+    glPopClientAttrib();
+    glPopAttrib();
 }

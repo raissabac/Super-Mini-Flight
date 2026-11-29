@@ -5,9 +5,22 @@
 #include <algorithm>
 
 Camera::Camera(double fov, double inclinacao, double fatorAlturaOlho)
-    : fov(fov),
+    : fovBase(fov),
+      fovAtual(fov),
       inclinacao(inclinacao),
       fatorAlturaOlho(fatorAlturaOlho) {}
+
+void Camera::atualizarFov(double fracaoVelocidade, double dt) {
+    const double fracaoLimitada = std::clamp(fracaoVelocidade, 0.0, 1.0);
+    const double intervaloAceleracao = 1.0 - FRACAO_CRUZEIRO_INICIAL;
+    const double progressoAceleracao = std::clamp(
+        (fracaoLimitada - FRACAO_CRUZEIRO_INICIAL) / intervaloAceleracao,
+        0.0,
+        1.0);
+    const double fovAlvo = fovBase + FOV_EXTRA * progressoAceleracao;
+    const double peso = std::clamp(FATOR_SUAVIZACAO_FOV * dt, 0.0, 1.0);
+    fovAtual += (fovAlvo - fovAtual) * peso;
+}
 
 void Camera::configurarProjecao(int largura, int altura, double raioPlaneta, double raioCena) const {
     if (largura <= 0 || altura <= 0) return;
@@ -20,7 +33,7 @@ void Camera::configurarProjecao(int largura, int altura, double raioPlaneta, dou
 
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    gluPerspective(fov, aspecto, nearPlane, farPlane);
+    gluPerspective(fovAtual, aspecto, nearPlane, farPlane);
     glMatrixMode(GL_MODELVIEW);
 }
 

@@ -2,7 +2,21 @@
 
 #include <GL/gl.h>
 #include <algorithm>
+#include <cstddef>
+#include <cstdio>
 #include <iostream>
+
+namespace {
+const char* nomeEstadoVoo(EstadoVoo estado) {
+    switch (estado) {
+        case EstadoVoo::NoSolo: return "No solo";
+        case EstadoVoo::Decolando: return "Decolando";
+        case EstadoVoo::Voando: return "Voando";
+        case EstadoVoo::Aterrissando: return "Aterrissando";
+    }
+    return "Desconhecido";
+}
+} // namespace
 
 Simulador::Simulador(double raioPlaneta, const Vec3& posSol)
     : janela(nullptr),
@@ -11,7 +25,9 @@ Simulador::Simulador(double raioPlaneta, const Vec3& posSol)
       cenario(raioPlaneta, posSol, planeta.getAlturaMaxima()),
       aviao(raioPlaneta),
       camera(),
-      modoMalha(false) {}
+      modoMalha(false),
+      larguraFramebuffer(0),
+      alturaFramebuffer(0) {}
 
 Simulador::~Simulador() {
     if (janela) {
@@ -76,18 +92,55 @@ void Simulador::executar() {
               << "| <-/-> = Rotacionar | R = Alterna Solido/Malha | ESC = Sair\n";
 
     double lastTime = glfwGetTime();
+    double tempoAcumuladoHud = 0.0;
+    unsigned int quadrosAcumulados = 0;
     while (!glfwWindowShouldClose(janela)) {
         glfwPollEvents();
 
         const double currentTime = glfwGetTime();
-        double deltaTempo = currentTime - lastTime;
+        const double tempoQuadro = std::max(0.0, currentTime - lastTime);
         lastTime = currentTime;
-        deltaTempo = std::min(deltaTempo, 0.1);
+        const double deltaTempo = std::min(tempoQuadro, 0.1);
 
         processarEntrada(deltaTempo);
         aviao.atualizar(deltaTempo, planeta);
+        camera.atualizarFov(aviao.getFracaoVelocidade(), deltaTempo);
+        camera.configurarProjecao(larguraFramebuffer,
+                                  alturaFramebuffer,
+                                  planeta.getRaio(),
+                                  cenario.getRaioCena());
         renderizar();
         glfwSwapBuffers(janela);
+
+        tempoAcumuladoHud += tempoQuadro;
+        ++quadrosAcumulados;
+        if (tempoAcumuladoHud >= 0.25) {
+            const double quadrosPorSegundo =
+                tempoAcumuladoHud > 0.0 ? quadrosAcumulados / tempoAcumuladoHud : 0.0;
+            char titulo[160];
+            int tamanho = std::snprintf(
+                titulo, sizeof(titulo),
+                "Simulador de voo - Fase 3 | %s | Alt %.2f | Vel %.2f | %.0f FPS",
+                nomeEstadoVoo(aviao.getEstado()), aviao.getAlturaAtual(),
+                aviao.getVelocidadeAtual(), quadrosPorSegundo);
+
+            // A forma cientifica de reserva evita truncar valores numericos extremos.
+            if (tamanho < 0 || static_cast<std::size_t>(tamanho) >= sizeof(titulo)) {
+                tamanho = std::snprintf(
+                    titulo, sizeof(titulo),
+                    "Simulador de voo - Fase 3 | %s | Alt %.4g | Vel %.4g | %.3g FPS",
+                    nomeEstadoVoo(aviao.getEstado()), aviao.getAlturaAtual(),
+                    aviao.getVelocidadeAtual(), quadrosPorSegundo);
+            }
+            if (tamanho >= 0 && static_cast<std::size_t>(tamanho) < sizeof(titulo)) {
+                glfwSetWindowTitle(janela, titulo);
+            } else {
+                glfwSetWindowTitle(janela, "Simulador de voo - Fase 3");
+            }
+
+            tempoAcumuladoHud = 0.0;
+            quadrosAcumulados = 0;
+        }
     }
 }
 
@@ -118,8 +171,9 @@ void Simulador::renderizar() {
     cenario.aplicarLuzSol();
 
     planeta.desenhar();
-    cenario.desenharNuvens();
+    cenario.desenharNuvens(glfwGetTime());
     cenario.desenharAstros();
+    cenario.desenharEstrelas();
 }
 
 void Simulador::onTecla(int tecla, int acao) {
@@ -139,6 +193,8 @@ void Simulador::onTecla(int tecla, int acao) {
 }
 
 void Simulador::onRedimensionar(int largura, int altura) {
+    larguraFramebuffer = largura;
+    alturaFramebuffer = altura;
     camera.configurarProjecao(largura, altura, planeta.getRaio(), cenario.getRaioCena());
 }
 

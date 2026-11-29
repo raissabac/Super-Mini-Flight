@@ -30,14 +30,16 @@ public:
     bool iniciar();
     void atualizarCeu(const Aviao& aviao) const;
     void aplicarLuzSol() const;
-    void desenharNuvens() const;
+    void desenharNuvens(double tempo) const;
     void desenharAstros() const;
+    void desenharEstrelas() const;
 
     double getRaioCena() const { return raioCena; }
     double getRaioSol() const { return raioSol; }
 
 private:
     void desenharNuvem(const Nuvem& nuvem) const;
+    void gerarEstrelas();
 
     double raioPlaneta;
     double alturaMaxima;
@@ -47,6 +49,8 @@ private:
     double raioLua;
     double raioCena;
     std::vector<Nuvem> nuvens;
+    std::vector<GLfloat> verticesEstrelas;
+    mutable double fatorDia;
     GLUquadric* quadrica;
     GLuint texSol;
 };

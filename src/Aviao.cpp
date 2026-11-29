@@ -64,6 +64,11 @@ void Aviao::girar(double direcao, double dt) {
     front = front.rotacionarEmTorno(up, angulo);
 }
 
+double Aviao::getFracaoVelocidade() const {
+    if (velocidadeMaxima <= 0.0) return 0.0;
+    return std::clamp(velocidadeAtual / velocidadeMaxima, 0.0, 1.0);
+}
+
 void Aviao::atualizarPosicao(const Planeta& planeta) {
     const double alturaTerreno = planeta.getAlturaTerreno(up);
     const double distanciaCentro = raioPlaneta + alturaTerreno + alturaAtual;

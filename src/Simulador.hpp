@@ -35,4 +35,6 @@ private:
     Aviao aviao;
     Camera camera;
     bool modoMalha;
+    int larguraFramebuffer;
+    int alturaFramebuffer;
 };
