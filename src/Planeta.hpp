@@ -19,6 +19,7 @@ public:
 
     double getRaio() const { return raio; }
     double getAlturaMaxima() const { return escalaRelevo; }
+    GLuint getTexturaCor() const { return texCor; }
     // Pronto para a Fase 3 (heightmap/bumpmap)
     double getAlturaTerreno(const Vec3& direcao) const;
 

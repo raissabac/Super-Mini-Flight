@@ -5,6 +5,8 @@
 #include "Aviao.hpp"
 #include "Camera.hpp"
 #include "Cenario.hpp"
+#include "Minimapa.hpp"
+#include "Nuvens.hpp"
 #include "Planeta.hpp"
 #include "Vec3.hpp"
 
@@ -23,9 +25,11 @@ private:
     void processarEntrada(double dt);
     void renderizar();
     void onTecla(int tecla, int acao);
+    void onCaractere(unsigned int caractere);
     void onRedimensionar(int largura, int altura);
 
     static void callbackTecla(GLFWwindow* janela, int tecla, int scancode, int acao, int mods);
+    static void callbackCaractere(GLFWwindow* janela, unsigned int caractere);
     static void callbackRedimensionar(GLFWwindow* janela, int largura, int altura);
 
     GLFWwindow* janela;
@@ -33,8 +37,11 @@ private:
     Planeta planeta;
     Cenario cenario;
     Aviao aviao;
+    Nuvens nuvens;
     Camera camera;
+    Minimapa minimapa;
     bool modoMalha;
+    bool minimapaLigado;
     int larguraFramebuffer;
     int alturaFramebuffer;
 };

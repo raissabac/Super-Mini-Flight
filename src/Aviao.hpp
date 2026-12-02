@@ -27,6 +27,7 @@ public:
     const Vec3& getFront() const { return front; }
     EstadoVoo getEstado() const { return estado; }
     double getAlturaAtual() const { return alturaAtual; }
+    double getAlturaVoo() const { return alturaVoo; }
     double getVelocidadeAtual() const { return velocidadeAtual; }
     double getFracaoVelocidade() const;
 

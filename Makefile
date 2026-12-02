@@ -10,8 +10,8 @@ else
   EXT =
 endif
 
-SRCS = src/main.cpp src/Aviao.cpp src/Camera.cpp src/Planeta.cpp src/MapaAltura.cpp src/Cenario.cpp src/Textura.cpp src/Simulador.cpp
-HDRS = src/Vec3.hpp src/Aviao.hpp src/Camera.hpp src/Planeta.hpp src/MapaAltura.hpp src/Cenario.hpp src/Textura.hpp src/Simulador.hpp
+SRCS = src/main.cpp src/Aviao.cpp src/Camera.cpp src/Planeta.cpp src/MapaAltura.cpp src/Cenario.cpp src/Nuvens.cpp src/Minimapa.cpp src/Textura.cpp src/Simulador.cpp
+HDRS = src/Vec3.hpp src/Aviao.hpp src/Camera.hpp src/Planeta.hpp src/MapaAltura.hpp src/Cenario.hpp src/Nuvens.hpp src/Minimapa.hpp src/Textura.hpp src/Simulador.hpp
 TARGET = simulador$(EXT)
 
 all: $(TARGET)

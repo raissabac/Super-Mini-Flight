@@ -2,7 +2,7 @@
 
 Projeto da disciplina de **Computação Gráfica** (UFS), desenvolvido em **C++17** orientado a objetos com **OpenGL 2.1 (perfil de compatibilidade)**, **GLFW** e **GLU**.
 
-O simulador coloca o usuário na perspectiva em primeira pessoa de um avião capaz de decolar, sobrevoar um planeta esférico em altitude constante (com controle de velocidade e direção) e aterrissar novamente sobre a superfície, com iluminação solar, ciclo dinâmico de dia/noite, Lua e nuvens.
+O simulador coloca o usuário na perspectiva em primeira pessoa de um avião capaz de decolar, sobrevoar um planeta esférico em altitude constante (com controle de velocidade e direção) e aterrissar novamente sobre a superfície. A cena inclui relevo, iluminação, Sol, Lua, nuvens e efeitos atmosféricos. O ciclo de movimento do Sol começa desligado: nesse estado ele permanece nas coordenadas informadas; a tecla `T` liga ou desliga o ciclo.
 
 ---
 
@@ -24,7 +24,9 @@ Super-Mini-Flight/
 │   ├── Planeta.hpp/.cpp     # Malha, textura de cor e amostragem do relevo
 │   ├── MapaAltura.hpp/.cpp  # Leitura CPU e amostragem bilinear do heightmap
 │   ├── Textura.hpp/.cpp     # Leitura PPM e criação de texturas OpenGL
-│   ├── Cenario.hpp/.cpp     # Sol, luz, Lua, nuvens e cor dinâmica do céu
+│   ├── Cenario.hpp/.cpp     # Ciclo solar, iluminação, Lua, cúpula do céu e estrelas
+│   ├── Nuvens.hpp/.cpp      # Nuvens procedurais em sprites com transparência
+│   ├── Minimapa.hpp/.cpp    # Mapa e marcadores em sobreposição 2D
 │   └── Simulador.hpp/.cpp   # Janela GLFW, controles e renderização
 └── tools/
     ├── gerar_assets_planeta.py
@@ -102,11 +104,11 @@ Abra o terminal na pasta raiz do projeto (onde está o `Makefile`).
 
 - **Linux:**
   ```bash
-  g++ -std=c++17 -Wall -Wextra -Isrc src/main.cpp src/Aviao.cpp src/Camera.cpp src/Planeta.cpp src/MapaAltura.cpp src/Cenario.cpp src/Textura.cpp src/Simulador.cpp -o simulador -lglfw -lGLU -lGL
+  g++ -std=c++17 -Wall -Wextra -Isrc src/main.cpp src/Aviao.cpp src/Camera.cpp src/Planeta.cpp src/MapaAltura.cpp src/Cenario.cpp src/Nuvens.cpp src/Minimapa.cpp src/Textura.cpp src/Simulador.cpp -o simulador -lglfw -lGLU -lGL
   ```
 - **Windows (MSYS2 UCRT64):**
   ```bash
-  g++ -std=c++17 -Wall -Wextra -Isrc src/main.cpp src/Aviao.cpp src/Camera.cpp src/Planeta.cpp src/MapaAltura.cpp src/Cenario.cpp src/Textura.cpp src/Simulador.cpp -o simulador.exe -lglfw3 -lglu32 -lopengl32 -lgdi32
+  g++ -std=c++17 -Wall -Wextra -Isrc src/main.cpp src/Aviao.cpp src/Camera.cpp src/Planeta.cpp src/MapaAltura.cpp src/Cenario.cpp src/Nuvens.cpp src/Minimapa.cpp src/Textura.cpp src/Simulador.cpp -o simulador.exe -lglfw3 -lglu32 -lopengl32 -lgdi32
   ```
 
 ---
@@ -137,6 +139,10 @@ Ao iniciar `./simulador`, informe no terminal o **raio do planeta** (valor posit
 | **`←`** (Seta esquerda) | Gira o avião para a esquerda (em torno do vetor `up`) | Quando `Voando` |
 | **`→`** (Seta direita) | Gira o avião para a direita (em torno do vetor `up`) | Quando `Voando` |
 | **`R`** | Alterna entre modo sólido (`GL_FILL`) e malha (*wireframe* / `GL_LINE`) | A qualquer momento |
+| **`T`** | Liga/desliga o ciclo de movimento do Sol e da Lua | A qualquer momento |
+| **`-`** | Reduz pela metade a velocidade do ciclo (mínimo `0,25×`) | A qualquer momento |
+| **`+`** | Duplica a velocidade do ciclo (máximo `16×`) | A qualquer momento |
+| **`M`** | Mostra/oculta o minimapa no canto inferior esquerdo | A qualquer momento |
 | **`ESC`** | Fecha o simulador | A qualquer momento |
 
 ---
@@ -163,9 +169,14 @@ O script `python tools/gerar_assets_teste.py` recria os três assets de teste; e
 
 - **Planeta e cenário (`Planeta` / `Cenario`):**
   - O planeta fica na origem e usa uma malha própria de latitude/longitude, com textura de cor e relevo radial consultado pelo `MapaAltura`. Sem os arquivos, usa cor azul ou superfície lisa como fallback.
-  - O Sol fica nas coordenadas informadas, tem raio `0,20 * R` e coincide com a posição da fonte `GL_LIGHT0`; sua textura é desenhada sem iluminação.
-  - A Lua tem raio `0,15 * R` e fica no lado oposto ao Sol. Há cinco aglomerados de nuvens posicionados acima da altura máxima do relevo, com margem e raio das esferas considerados.
-  - O céu transita entre dia e noite com base no produto escalar entre `up` do avião e a direção do Sol. A iluminação ambiente global é `0,18`.
+  - O Sol começa nas coordenadas informadas, tem raio `0,20 * R` e coincide com a posição da fonte `GL_LIGHT0`. Com `T`, ele gira em torno de um eixo perpendicular à posição inicial; a Lua fica na mesma distância radial, deriva de fase e inclina sua órbita em 7°.
+  - A iluminação difusa do Sol e o ambiente variam com a elevação solar vista pelo avião. `GL_LIGHT1` fornece luar posicional; a Lua recebe a luz solar com um ambiente reduzido para mostrar suas fases. O disco solar usa `GL_MODULATE` para mudar de cor perto do horizonte.
+  - Uma cúpula de 32 × 16 segmentos calcula cores por vértice para criar o gradiente do céu e o brilho alaranjado do crepúsculo. A névoa `GL_EXP2` usa a cor do horizonte; o céu, os astros e as estrelas são desenhados sem névoa.
+  - Há `NUM_ESTRELAS` pontos gerados uma vez com semente fixa. Eles ficam a `FATOR_RAIO_ESTRELAS * raioCena`, giram com o ciclo solar e seu brilho diminui no dia e durante o crepúsculo.
+- **Nuvens (`Nuvens`):**
+  - São 40 aglomerados gerados com semente fixa, cada um com 6 a 10 puffs maiores, parcialmente sobrepostos e com orientação variada. A textura RGBA de 64 × 64 e o alfa-base moderado suavizam as bordas e a sobreposição.
+  - Os puffs são billboards orientados pelos vetores da câmera, ordenados do mais distante para o mais próximo e misturados com `GL_BLEND`. A camada deriva em torno do eixo Y; sua altitude deixa folga para o relevo e para o avião.
+  - A cor é calculada por puff com base na direção local do Sol, com tons noturnos, de dia, de crepúsculo e do luar. As nuvens continuam sujeitas à névoa.
 - **Voo sobre o planeta (`Aviao` / `Vec3`):**
   - Máquina de quatro estados: `NoSolo` → `Decolando` → `Voando` → `Aterrissando` → `NoSolo`.
   - A altura de cruzeiro é `0,20 * R`; as velocidades e a aceleração também são proporcionais ao raio do planeta.
@@ -173,7 +184,10 @@ O script `python tools/gerar_assets_teste.py` recria os três assets de teste; e
   - As curvas usam a **Fórmula de Rotação de Rodrigues** em torno do vetor `up` local.
 - **Câmera e loop principal (`Camera` / `Simulador`):**
   - A câmera em primeira pessoa usa `gluLookAt`, fica ligeiramente acima do avião e olha inclinada para baixo, mantendo o horizonte alinhado ao vetor `up`.
-  - O loop processa eventos, limita `deltaTempo` a `0,1 s`, atualiza o avião e desenha planeta, nuvens, Sol e Lua. Callbacks do GLFW acessam o simulador por `glfwSetWindowUserPointer`.
+  - O campo de visão parte de `FOV_BASE` e abre até `FOV_EXTRA` graus adicionais com a aceleração, usando suavização `FATOR_SUAVIZACAO_FOV`; `FRACAO_CRUZEIRO_INICIAL` mantém o FOV original na velocidade de cruzeiro inicial.
+  - O título da janela é atualizado quatro vezes por segundo com estado, altura sobre o terreno, velocidade, FPS, elevação do Sol e fração iluminada da Lua. O FPS pode ficar limitado pela sincronização vertical ativada por `glfwSwapInterval(1)`.
+  - `M` alterna o minimapa: textura equiretangular do planeta (ou grade cinza quando a textura falha), linha do terminador e marcadores do avião, Sol e Lua. O desenho usa uma projeção ortográfica 2D e restaura o estado do OpenGL.
+  - O loop processa eventos, limita `deltaTempo` a `0,1 s`, atualiza avião e ciclo e desenha cúpula, estrelas, astros, planeta, nuvens e minimapa nessa ordem. Callbacks do GLFW acessam o simulador por `glfwSetWindowUserPointer`.
   - O projeto usa OpenGL 2.1 no pipeline fixo, vertex arrays do cliente para a malha e GLU para as esferas do cenário; as dependências gráficas são GLFW, OpenGL e GLU.
 - **Entrada e recursos (`main` / `Textura` / `MapaAltura`):**
   - O raio e a posição do Sol podem ser digitados no terminal ou passados como argumentos; valores inválidos são rejeitados com mensagem de uso.

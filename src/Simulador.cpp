@@ -24,8 +24,11 @@ Simulador::Simulador(double raioPlaneta, const Vec3& posSol)
       planeta(raioPlaneta),
       cenario(raioPlaneta, posSol, planeta.getAlturaMaxima()),
       aviao(raioPlaneta),
+      nuvens(raioPlaneta, planeta.getAlturaMaxima(), aviao.getAlturaVoo()),
       camera(),
+      minimapa(),
       modoMalha(false),
+      minimapaLigado(false),
       larguraFramebuffer(0),
       alturaFramebuffer(0) {}
 
@@ -59,6 +62,7 @@ bool Simulador::iniciar() {
 
     glfwSetWindowUserPointer(janela, this);
     glfwSetKeyCallback(janela, callbackTecla);
+    glfwSetCharCallback(janela, callbackCaractere);
     glfwSetFramebufferSizeCallback(janela, callbackRedimensionar);
 
     int largura = 0, altura = 0;
@@ -71,17 +75,16 @@ bool Simulador::iniciar() {
 
     glEnable(GL_LIGHTING);
     glEnable(GL_LIGHT0);
+    glDisable(GL_LIGHT1);
     glEnable(GL_COLOR_MATERIAL);
     glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
-
-    const GLfloat luzAmbiente[] = {0.18f, 0.18f, 0.18f, 1.0f};
-    const GLfloat luzDifusa[]   = {1.0f, 0.97f, 0.85f, 1.0f};
-    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, luzAmbiente);
-    glLightfv(GL_LIGHT0, GL_DIFFUSE, luzDifusa);
 
     if (!planeta.iniciar() || !cenario.iniciar()) {
         std::cerr << "Nao foi possivel criar a geometria esferica.\n";
         return false;
+    }
+    if (!nuvens.iniciar()) {
+        std::cerr << "Aviso: nao foi possivel gerar os centros das nuvens procedurais.\n";
     }
 
     return true;
@@ -89,7 +92,9 @@ bool Simulador::iniciar() {
 
 void Simulador::executar() {
     std::cout << "\n-- Teclas: ESPACO = Decolar | ENTER = Aterrissar | ↑/↓ = Velocidade "
-              << "| <-/-> = Rotacionar | R = Alterna Solido/Malha | ESC = Sair\n";
+              << "| <-/-> = Rotacionar | R = Solido/Malha | T = Ciclo dia/noite "
+              << "| - = Reduzir ciclo | + = Aumentar ciclo "
+              << "| M = Minimapa | ESC = Sair\n";
 
     double lastTime = glfwGetTime();
     double tempoAcumuladoHud = 0.0;
@@ -104,6 +109,7 @@ void Simulador::executar() {
 
         processarEntrada(deltaTempo);
         aviao.atualizar(deltaTempo, planeta);
+        cenario.avancarTempo(deltaTempo);
         camera.atualizarFov(aviao.getFracaoVelocidade(), deltaTempo);
         camera.configurarProjecao(larguraFramebuffer,
                                   alturaFramebuffer,
@@ -120,17 +126,19 @@ void Simulador::executar() {
             char titulo[160];
             int tamanho = std::snprintf(
                 titulo, sizeof(titulo),
-                "Simulador de voo - Fase 3 | %s | Alt %.2f | Vel %.2f | %.0f FPS",
+                "Simulador de voo - Fase 3 | %s | Alt %.2f | Vel %.2f | %.0f FPS | Sol %+03.0f deg | Lua %.0f%%",
                 nomeEstadoVoo(aviao.getEstado()), aviao.getAlturaAtual(),
-                aviao.getVelocidadeAtual(), quadrosPorSegundo);
+                aviao.getVelocidadeAtual(), quadrosPorSegundo,
+                cenario.getElevacaoSolGraus(aviao), cenario.getFracaoIluminadaLua() * 100.0);
 
             // A forma cientifica de reserva evita truncar valores numericos extremos.
             if (tamanho < 0 || static_cast<std::size_t>(tamanho) >= sizeof(titulo)) {
                 tamanho = std::snprintf(
                     titulo, sizeof(titulo),
-                    "Simulador de voo - Fase 3 | %s | Alt %.4g | Vel %.4g | %.3g FPS",
+                    "Fase 3 | %s | A%.3g V%.3g | %.3g FPS | Sol%+.3g Lua%.3g%%",
                     nomeEstadoVoo(aviao.getEstado()), aviao.getAlturaAtual(),
-                    aviao.getVelocidadeAtual(), quadrosPorSegundo);
+                    aviao.getVelocidadeAtual(), quadrosPorSegundo,
+                    cenario.getElevacaoSolGraus(aviao), cenario.getFracaoIluminadaLua() * 100.0);
             }
             if (tamanho >= 0 && static_cast<std::size_t>(tamanho) < sizeof(titulo)) {
                 glfwSetWindowTitle(janela, titulo);
@@ -168,12 +176,19 @@ void Simulador::renderizar() {
     glLoadIdentity();
 
     camera.aplicarVisaoPiloto(aviao, planeta.getRaio());
-    cenario.aplicarLuzSol();
+    cenario.aplicarIluminacao(aviao);
 
-    planeta.desenhar();
-    cenario.desenharNuvens(glfwGetTime());
-    cenario.desenharAstros();
+    cenario.desenharCeu(aviao);
     cenario.desenharEstrelas();
+    cenario.desenharAstros();
+    planeta.desenhar();
+    nuvens.desenhar(glfwGetTime(), cenario.getPosicaoSol(), cenario.getPosicaoLua(),
+                    cenario.getIntensidadeLuar());
+    if (minimapaLigado) {
+        minimapa.desenhar(larguraFramebuffer, alturaFramebuffer, aviao,
+                          cenario.getPosicaoSol(), cenario.getPosicaoLua(),
+                          planeta.getTexturaCor());
+    }
 }
 
 void Simulador::onTecla(int tecla, int acao) {
@@ -189,6 +204,24 @@ void Simulador::onTecla(int tecla, int acao) {
         aviao.decolar();
     } else if (tecla == GLFW_KEY_ENTER) {
         aviao.aterrissar();
+    } else if (tecla == GLFW_KEY_T) {
+        const bool ligado = cenario.alternarCiclo();
+        std::cout << "Ciclo dia/noite " << (ligado ? "ligado" : "desligado") << ".\n";
+    } else if (tecla == GLFW_KEY_M) {
+        minimapaLigado = !minimapaLigado;
+        std::cout << "Minimapa " << (minimapaLigado ? "ligado" : "desligado") << ".\n";
+    }
+}
+
+void Simulador::onCaractere(unsigned int caractere) {
+    if (caractere == static_cast<unsigned int>('-')) {
+        cenario.ajustarVelocidadeCiclo(0.5);
+        std::cout << "Ciclo mais lento: " << cenario.getVelocidadeCicloGrausPorSegundo()
+                  << " graus/s (x" << cenario.getMultiplicadorCiclo() << ").\n";
+    } else if (caractere == static_cast<unsigned int>('+')) {
+        cenario.ajustarVelocidadeCiclo(2.0);
+        std::cout << "Ciclo mais rápido: " << cenario.getVelocidadeCicloGrausPorSegundo()
+                  << " graus/s (x" << cenario.getMultiplicadorCiclo() << ").\n";
     }
 }
 
@@ -204,6 +237,13 @@ void Simulador::callbackTecla(GLFWwindow* janela, int tecla, int scancode, int a
     auto* simulador = static_cast<Simulador*>(glfwGetWindowUserPointer(janela));
     if (simulador) {
         simulador->onTecla(tecla, acao);
+    }
+}
+
+void Simulador::callbackCaractere(GLFWwindow* janela, unsigned int caractere) {
+    auto* simulador = static_cast<Simulador*>(glfwGetWindowUserPointer(janela));
+    if (simulador) {
+        simulador->onCaractere(caractere);
     }
 }
 
